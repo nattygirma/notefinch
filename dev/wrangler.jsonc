@@ -1,0 +1,10 @@
+// Local development only: `npm run dev`. AppKeep provides these bindings in production.
+{
+  "name": "notefinch-dev",
+  "main": "../dist/dev-worker.js",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [{ "binding": "DB", "database_name": "notefinch-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }],
+  "kv_namespaces": [{ "binding": "KV", "id": "notefinch-dev-kv" }],
+  "assets": { "directory": "../dist/static", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" }
+}

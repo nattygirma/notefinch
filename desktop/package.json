@@ -1,0 +1,20 @@
+{
+  "name": "notefinch-desktop",
+  "productName": "Notefinch",
+  "version": "0.1.1",
+  "description": "Notefinch for Mac: record any lecture, online or in the room",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "main": "src/main.mjs",
+  "scripts": {
+    "dev": "NOTEFINCH_URL=http://localhost:8795 electron .",
+    "start": "electron .",
+    "icons": "electron scripts/icons.mjs",
+    "package": "node scripts/package.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "^19.0.0",
+    "electron": "^45.3.3"
+  }
+}

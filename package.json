@@ -1,0 +1,41 @@
+{
+  "name": "notefinch",
+  "version": "0.1.1",
+  "private": true,
+  "type": "module",
+  "description": "Lectures, PDFs and videos turned into notes, flashcards and quizzes, on AppKeep.",
+  "license": "MIT",
+  "scripts": {
+    "build:web": "vite build",
+    "build:worker": "node scripts/build-worker.mjs",
+    "build": "npm run build:web && npm run build:worker",
+    "db:migrate": "wrangler d1 migrations apply DB --local --persist-to .wrangler/dev-state -c dev/wrangler.jsonc",
+    "dev": "vite build && node scripts/build-worker.mjs --dev && npm run db:migrate && wrangler dev -c dev/wrangler.jsonc --persist-to .wrangler/dev-state --port ${PORT:-8795} --ip 127.0.0.1",
+    "typecheck": "tsc -p tsconfig.json && vue-tsc --noEmit -p web/tsconfig.json",
+    "test:unit": "node --test --experimental-strip-types --no-warnings tests/static/*.test.mjs",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test": "npm run test:unit && npm run test:e2e"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
+    "dompurify": "^3.5.1",
+    "fflate": "^0.8.4",
+    "hono": "^4.13.24",
+    "katex": "^0.19.1",
+    "lucide-vue-next": "^1.0.0",
+    "marked": "^18.4.1",
+    "pdfjs-dist": "^6.5.438",
+    "ts-fsrs": "^5.4.2",
+    "vue": "^3.5.47"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261209.1",
+    "@types/dompurify": "^3.0.5",
+    "@vitejs/plugin-vue": "^5.2.4",
+    "esbuild": "^0.25.12",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vue-tsc": "^2.2.12",
+    "wrangler": "^4.172.1"
+  }
+}

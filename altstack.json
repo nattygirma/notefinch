@@ -1,0 +1,214 @@
+{
+  "schema": 1,
+  "slug": "notefinch",
+  "name": "Notefinch",
+  "version": "0.1.1",
+  "tagline": "Record a lecture or add a chapter, and get notes, flashcards and quizzes",
+  "description": "Notefinch turns class into things you can study. Record a lecture, or add a PDF, slides, a YouTube link, photos of handwritten notes or pasted text. It writes clear notes, makes flashcards that come back just before you'd forget them, and tests you with a quiz. Ask it anything and it answers from your own material. Your device turns speech into text itself, so recording is free and the sound is never uploaded. No weekly limits: you pay only for the AI you use, usually a cent or two a lecture.",
+  "category": "productivity",
+  "price_cents": 0,
+  "license": "MIT",
+  "replaces": [
+    {
+      "name": "Turbo AI",
+      "monthly_cents": 1499
+    },
+    {
+      "name": "Knowt",
+      "monthly_cents": 2499
+    },
+    {
+      "name": "Quizlet",
+      "monthly_cents": 300
+    }
+  ],
+  "features": [
+    {
+      "title": "Record the whole lecture, free",
+      "body": "Press record in class and watch the words appear. Your own device does the listening, so there's no limit on hours and the sound is never uploaded. It can record a video or call playing on your computer too.",
+      "media": "store/record.png"
+    },
+    {
+      "title": "Notes you'd actually reread",
+      "body": "Short sections, plain words, worked formulas, and key terms highlighted in yellow. Edit them, print them, or have them read aloud.",
+      "media": "store/notes.png"
+    },
+    {
+      "title": "Flashcards that know when to come back",
+      "body": "Each card returns just before you'd forget it, using the same scheduling method as Anki. Add your exam date and every card is planned to come back before it.",
+      "media": "store/study.png"
+    },
+    {
+      "title": "Quizzes that explain",
+      "body": "Multiple choice, fill in the blank and short answer, with the reason behind every answer.",
+      "media": "store/quiz.png"
+    },
+    {
+      "title": "A tutor that's read your notes",
+      "body": "Ask about anything in a set. It answers from your material, and says when the answer isn't there."
+    },
+    {
+      "title": "From anything",
+      "body": "PDFs, Word and PowerPoint files, recordings, YouTube videos with captions, and photos of handwriting or a whiteboard."
+    }
+  ],
+  "icon": "icon.svg",
+  "screenshots": [
+    {
+      "src": "store/notes.png",
+      "caption": "A lecture, turned into notes with the key terms highlighted."
+    },
+    {
+      "src": "store/home.png",
+      "caption": "What to study today, your next exam and all your sets."
+    },
+    {
+      "src": "store/study.png",
+      "caption": "Flashcards come back just before you'd forget them."
+    },
+    {
+      "src": "store/quiz.png",
+      "caption": "Quizzes tell you why an answer is right."
+    },
+    {
+      "src": "store/record.png",
+      "caption": "Record a lecture and watch the words appear."
+    }
+  ],
+  "build": {
+    "command": "npm run build",
+    "prebuilt": "dist/worker.js",
+    "assets": "dist/static"
+  },
+  "entry": "dist/worker.js",
+  "migrations": "migrations",
+  "healthcheck": "/healthz",
+  "services": [
+    {
+      "name": "ai",
+      "why": "Writes your notes, flashcards and quizzes, answers your questions, reads photos of notes and fetches YouTube captions, paid from your AppKeep AI balance"
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_sets",
+      "description": "Lists your study sets, most recently opened first: id, title, course, exam date, how many flashcards and how many are due.",
+      "risk": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "get_set",
+      "description": "Reads one study set: its notes and flashcards.",
+      "risk": "read",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The set's id, from list_sets"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "study_status",
+      "description": "How many flashcards are due now, new and in total, and the exams coming up.",
+      "risk": "read",
+      "input": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "create_set",
+      "description": "Makes a study set from notes you wrote (Markdown) or from source text, with flashcards if you pass them. Returns its id and address.",
+      "risk": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "description": "Finished study notes in Markdown. **Bold** terms are highlighted."
+          },
+          "text": {
+            "type": "string",
+            "description": "Source material, when the student wants Notefinch to write the notes"
+          },
+          "cards": {
+            "type": "array",
+            "description": "Flashcards",
+            "items": {
+              "type": "object",
+              "properties": {
+                "front": {
+                  "type": "string"
+                },
+                "back": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "front",
+                "back"
+              ]
+            }
+          }
+        },
+        "required": [
+          "title"
+        ]
+      }
+    },
+    {
+      "name": "add_cards",
+      "description": "Adds flashcards to a set.",
+      "risk": "write",
+      "input": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "The set's id, from list_sets"
+          },
+          "cards": {
+            "type": "array",
+            "description": "Flashcards",
+            "items": {
+              "type": "object",
+              "properties": {
+                "front": {
+                  "type": "string"
+                },
+                "back": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "front",
+                "back"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "cards"
+        ]
+      }
+    }
+  ],
+  "include_source": true,
+  "allow_changes": true,
+  "exclude": [
+    "desktop"
+  ]
+}

@@ -1,0 +1,6 @@
+.agents/
+.wrangler/
+dist/
+node_modules/
+dev/wrangler.*.jsonc
+tests/.e2e-build/
