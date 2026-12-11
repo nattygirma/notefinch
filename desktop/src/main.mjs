@@ -3,8 +3,9 @@
 import { app, BrowserWindow, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerSaveBlocker, session, shell, Tray } from "electron";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { answer, status, stopAll } from "./agents.mjs";
+import { answer, cancelSignIn, models, signIn as signInTo, status, stopAll } from "./agents.mjs";
 import { forget, PLATFORM, resume, signIn } from "./signin.mjs";
+import * as updates from "./updates.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 /** NOTEFINCH_URL points it at a local `npm run dev`. */
@@ -55,7 +56,7 @@ function open(p = "/") {
   if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   win = new BrowserWindow({
     width: 1180, height: 800, minWidth: 420, minHeight: 560, show: false, title: "Notefinch",
-    titleBarStyle: "hiddenInset", trafficLightPosition: { x: 18, y: 17 },
+    titleBarStyle: "hiddenInset", trafficLightPosition: LIGHTS,
     webPreferences: {
       preload: path.join(HERE, "preload.cjs"), partition: "persist:notefinch", additionalArguments: [`--notefinch-app=${APP}`],
       contextIsolation: true, sandbox: true, nodeIntegration: false,
@@ -65,7 +66,10 @@ function open(p = "/") {
   });
   const wc = win.webContents;
   win.once("ready-to-show", () => win?.show());
-  win.on("closed", () => { win = null; attempt++; setRecording(false); stopAll(); });
+  win.on("closed", () => {
+    win = null; attempt++; barCss = ""; setRecording(false); stopAll();
+    if (restarting) updates.restart();
+  });
   // Reloading throws away whatever was waiting for an answer.
   wc.on("did-start-navigation", (d) => { if (d.isMainFrame && !d.isSameDocument) stopAll(); });
 
@@ -91,8 +95,9 @@ function open(p = "/") {
   // Closing, reloading or quitting mid-recording: the page objects, and this asks.
   wc.on("will-prevent-unload", (e) => {
     const leave = dialog.showMessageBoxSync(win, { type: "warning", message: "You're still recording", detail: "Leaving now loses this recording.", buttons: ["Keep recording", "Lose it"], defaultId: 0, cancelId: 0 }) === 1;
-    if (leave) { setRecording(false); e.preventDefault(); } else quitting = false;
+    if (leave) { setRecording(false); e.preventDefault(); } else quitting = restarting = false;
   });
+  wc.on("dom-ready", () => { barCss = ""; bar(); });
   wc.on("did-finish-load", () => { if (pending && ours(wc.getURL())) { pending = false; setTimeout(() => wc.send("record"), 400); } });
   home(p);
 }
@@ -113,23 +118,82 @@ function setRecording(on) {
   if (!on && awake >= 0) { powerSaveBlocker.stop(awake); awake = -1; }
   tray?.setTitle(on ? " Recording" : "");
   menus();
+  bar();
 }
 ipcMain.on("recording", (e, on) => { if (ours(e.senderFrame?.url ?? "")) setRecording(on); });
 
+// ------------------------------------------------------------------ updates
+
+const LIGHTS = { x: 18, y: 17 };
+/** The bar's height, which preload.cjs draws. The page moves down to make room for it. */
+const BAR = 38;
+const ROOM = `html.mac { scroll-padding-top: ${BAR}px } html.mac body { padding-top: ${BAR}px } html.mac .side { top: ${BAR}px; height: calc(100dvh - ${BAR}px); padding-top: 12px }
+  html.mac :is(.frame, .session) { min-height: calc(100dvh - ${BAR}px) } html.mac :is(.page, .session) { padding-top: 14px } html.mac .test-bar { top: ${BAR}px }`;
+let later = false, restarting = false, barCss = "";
+
+const offer = () => (!recording && !later ? updates.update() : null);
+/** Shows or hides "Notefinch 0.2 is ready". Never over a recording. */
+async function bar() {
+  if (!win || win.isDestroyed()) return;
+  const wc = win.webContents, what = offer();
+  wc.send("update", what);
+  win.setWindowButtonPosition(what ? { x: LIGHTS.x, y: 12 } : LIGHTS);
+  if (!what) return takeRoom(wc);
+  if (barCss) return;
+  barCss = "coming";
+  barCss = await wc.insertCSS(ROOM).catch(() => "");
+  if (!offer()) takeRoom(wc);
+}
+function takeRoom(wc) {
+  if (!barCss || barCss === "coming" || wc.isDestroyed()) return;
+  wc.removeInsertedCSS(barCss).catch(() => {});
+  barCss = "";
+}
+function useUpdate() {
+  const what = updates.update();
+  if (!what || recording) return;
+  if (what.state === "download") return shell.openExternal(updates.PAGE);
+  if (!win) return updates.restart();
+  // Closing first lets the page object. If it does, nothing is left waiting to restart the app later.
+  restarting = true;
+  win.close();
+}
+ipcMain.on("update", (e, what) => {
+  if (!win || e.sender !== win.webContents) return;
+  if (what === "use") useUpdate();
+  else if (what === "later") { later = true; bar(); }
+});
+function updateItem() {
+  const what = updates.update();
+  if (!what) return { label: "Check for Updates…", enabled: app.isPackaged, click: () => updates.check(true) };
+  return { label: what.state === "ready" ? `Restart to Update to ${what.version}` : `Download Notefinch ${what.version}…`, enabled: !recording, click: useUpdate };
+}
+
 // ------------------------------------------------------------------ the student's own Claude or ChatGPT plan
 
+/** Only Notefinch's own page may ask, and only for these two programs. */
+const mayAsk = (e, which) => ours(e.senderFrame?.url ?? "") && ["claude", "codex"].includes(which);
 ipcMain.handle("ai:status", (e) => (ours(e.senderFrame?.url ?? "") ? status() : null));
+ipcMain.handle("ai:models", (e, which) => (mayAsk(e, which) ? models(which) : []));
+ipcMain.handle("ai:sign-in", async (e, which) => {
+  if (!mayAsk(e, which)) return { error: "Notefinch couldn't start that sign-in." };
+  const r = await signInTo(which);
+  // They finished in the browser, so bring them back.
+  if (r.ok && win) { if (win.isMinimized()) win.restore(); win.show(); app.focus({ steal: true }); }
+  return r;
+});
+ipcMain.handle("ai:cancel-sign-in", (e) => { if (ours(e.senderFrame?.url ?? "")) cancelSignIn(); });
 ipcMain.handle("ai:run", async (e, id, which, ask) => {
-  if (!ours(e.senderFrame?.url ?? "") || !["claude", "codex"].includes(which) || typeof ask?.system !== "string" || !Array.isArray(ask.messages) || !ask.messages.length) return { error: "Notefinch couldn't ask that." };
+  if (!mayAsk(e, which) || typeof ask?.system !== "string" || !Array.isArray(ask.messages) || !ask.messages.length) return { error: "Notefinch couldn't ask that." };
   try { return { text: await answer(which, ask, (text) => { if (!e.sender.isDestroyed()) e.sender.send("ai:text", id, text); }) }; }
-  catch (err) { return { error: err.message }; }
+  catch (err) { return { error: err.message, needs: err.needs }; }
 });
 
 function menus() {
   const rec = { label: recording ? "Show the recording" : "Record a lecture", accelerator: SHORTCUT, registerAccelerator: false, click: record };
   tray?.setContextMenu(Menu.buildFromTemplate([rec, { label: "Open Notefinch", click: () => open() }, { type: "separator" }, { label: "Quit", click: () => app.quit() }]));
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: "Notefinch", submenu: [{ role: "about" }, { type: "separator" }, { label: "Sign Out", click: signOut }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] },
+    { label: "Notefinch", submenu: [{ role: "about" }, updateItem(), { type: "separator" }, { label: "Sign Out", click: signOut }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { type: "separator" }, { role: "quit" }] },
     { label: "File", submenu: [rec, { label: "New Set", accelerator: "Cmd+N", click: () => { open(); go("/new"); } }, { type: "separator" }, { role: "close" }] },
     { role: "editMenu" },
     { label: "View", submenu: [{ label: "Home", accelerator: "Cmd+Shift+H", click: () => { open(); go("/"); } }, { label: "Back", accelerator: "Cmd+[", click: () => win?.webContents.navigationHistory.goBack() }, { role: "reload" }, { type: "separator" }, { role: "resetZoom" }, { role: "zoomIn" }, { role: "zoomOut" }, { role: "togglefullscreen" }] },
@@ -174,4 +238,5 @@ app.whenReady().then(() => {
   globalShortcut.register(SHORTCUT, record);
   menus();
   open();
+  updates.start({ changed: () => { menus(); bar(); }, failed: () => { restarting = quitting = false; open(); } });
 });

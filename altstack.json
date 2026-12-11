@@ -2,7 +2,7 @@
   "schema": 1,
   "slug": "notefinch",
   "name": "Notefinch",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "tagline": "Record a lecture or add a chapter, and get notes, flashcards and quizzes",
   "description": "Notefinch turns class into things you can study. Record a lecture, or add a PDF, slides, a YouTube link, photos of handwritten notes or pasted text. It writes clear notes, makes flashcards that come back just before you'd forget them, and tests you with a quiz. Ask it anything and it answers from your own material. Your device turns speech into text itself, so recording is free and the sound is never uploaded. No weekly limits: you pay only for the AI you use, usually a cent or two a lecture.",
   "category": "productivity",

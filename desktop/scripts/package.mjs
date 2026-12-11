@@ -1,4 +1,5 @@
-// Builds dist/Notefinch-darwin-arm64/Notefinch.app and dist/Notefinch-<version>-arm64.dmg.
+// Builds dist/Notefinch-darwin-arm64/Notefinch.app and dist/Notefinch-<version>-arm64.dmg, plus the .zip and updates-arm64.json
+// that installed copies update themselves from (src/updates.mjs). All three go on the GitHub release, named v<version>.
 // With an Apple "Developer ID Application" certificate in the keychain they're signed with it; without one, the app is
 // signed only for this Mac and no .dmg is made. Other people's Macs also want Apple to have checked it: NOTARY_PROFILE
 // names the login saved with `xcrun notarytool store-credentials`, and sends the .dmg to Apple.
@@ -41,5 +42,13 @@ run("codesign", "--sign", identity, "--timestamp", dmg);
 if (process.env.NOTARY_PROFILE) {
   run("xcrun", "notarytool", "submit", dmg, "--keychain-profile", process.env.NOTARY_PROFILE, "--wait");
   run("xcrun", "stapler", "staple", dmg);
+  // Checking the .dmg checked the app inside it, so the app in the .zip can carry the same approval.
+  run("xcrun", "stapler", "staple", app);
 } else console.log("Not checked by Apple yet, so other Macs will warn about it. Set NOTARY_PROFILE to send it.");
-console.log(dmg);
+
+const zip = path.join(dist, `Notefinch-${version}-${arch}.zip`), feed = path.join(dist, `updates-${arch}.json`);
+fs.rmSync(zip, { force: true });
+run("ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, zip);
+const url = `https://github.com/nattygirma/notefinch/releases/download/v${version}/${path.basename(zip)}`;
+fs.writeFileSync(feed, JSON.stringify({ currentRelease: version, releases: [{ version, updateTo: { version, url, name: `Notefinch ${version}`, notes: "", pub_date: new Date().toISOString() } }] }, null, 2));
+console.log([dmg, zip, feed].join("\n"));

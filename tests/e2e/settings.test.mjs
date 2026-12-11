@@ -31,6 +31,19 @@ test("the model and thinking chosen are the ones used", async () => {
   await reset();
 });
 
+test("the Model menu's Claude models can all be chosen, and its short version leaves out the costs", async () => {
+  await reset();
+  for (const id of ["claude-opus-5-5", "claude-sonnet-5-5", "claude-fable-5-2"]) {
+    ok(await owner.put("/api/settings/ai", { model: id }));
+    const s = ok(await member.get("/api/settings/ai?brief"));
+    assert.deepEqual([s.model, s.default_model, s.can_change, "used" in s], [id, "claude-haiku-5-5", false, false]);
+    ok(await makeCards());
+    assert.equal((await aiCalls()).at(-1).model, id);
+  }
+  status(await visitor.get("/api/settings/ai?brief"), 401);
+  await reset();
+});
+
 test("members can look, owners and admins can change", async () => {
   await reset();
   status(await member.put("/api/settings/ai", { enabled: false }), 403);

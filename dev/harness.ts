@@ -91,7 +91,7 @@ function altstack(env: DevEnv, appUrl: string): Env["ALTSTACK"] {
       speech: (request) => fakeSpeech(env, request),
       async usage() { return { result: "done", price_micros: 4200 }; },
       async textModels() {
-        return [["claude-haiku-5-5", "Claude Haiku 5.5", 0.1, 0.5, true, true], ["claude-sonnet-5-5", "Claude Sonnet 5.5", 2, 10, true, true], ["claude-opus-5-5", "Claude Opus 5.5", 4, 20, true, true], ["textonly-1", "Text Only 1", 0.2, 1, true, false], ["needs-a-key", "Needs a Key", 1, 5, false, true]]
+        return [["claude-haiku-5-5", "Claude Haiku 5.5", 0.1, 0.5, true, true], ["claude-sonnet-5-5", "Claude Sonnet 5.5", 2, 10, true, true], ["claude-opus-5-5", "Claude Opus 5.5", 4, 20, true, true], ["claude-fable-5-2", "Claude Fable 5.2", 8, 40, true, true], ["textonly-1", "Text Only 1", 0.2, 1, true, false], ["needs-a-key", "Needs a Key", 1, 5, false, true]]
           .map(([id, name, input, output, available, images]) => ({ id, name, available, images, price: { input, output } })) as any;
       },
       async settings() { return (await aiState(env)).owner ?? { model: null, effort: null }; },

@@ -13,7 +13,11 @@ export type StudySet = { id: number; title: string; course_id: number | null; so
 /** What the Mac app adds (desktop/src/preload.cjs). Missing in a browser. */
 export type Desktop = { systemAudio: boolean; recording(on: boolean): void; onToggle(fn: () => void): void; ai?: {
   status(): Promise<Record<Plan, "ready" | "signed-out" | "missing">>;
-  run(which: Plan, ask: unknown, onText: (full: string) => void): Promise<{ text?: string; error?: string }>;
+  run(which: Plan, ask: unknown, onText: (full: string) => void): Promise<{ text?: string; error?: string; needs?: "signed-out" | "missing" }>;
+  // Missing from Mac apps before 0.1.3.
+  signIn?(which: Plan): Promise<{ ok: true } | { cancelled: true } | { missing: true } | { error: string }>;
+  cancelSignIn?(): Promise<void>;
+  models?(which: Plan): Promise<{ id: string; name: string }[]>;
 } };
 /** The student's own plan: Claude's through Claude Code, ChatGPT's through Codex. Mac app only. */
 export type Plan = "claude" | "codex";
@@ -22,7 +26,7 @@ export const desktop = window.notefinch ?? null;
 /** The Mac app's download, for people in a browser on a Mac. iPads call themselves Macs too, but have a touch screen.
  *  It names the version because GitHub's files do: change it when there's a new release. */
 const onMac = /Mac/.test(navigator.platform) && navigator.maxTouchPoints < 2;
-export const macApp = !desktop && onMac ? "https://github.com/nattygirma/notefinch/releases/download/v0.1.2/Notefinch-0.1.2-arm64.dmg" : null;
+export const macApp = !desktop && onMac ? "https://github.com/nattygirma/notefinch/releases/download/v0.1.3/Notefinch-0.1.3-arm64.dmg" : null;
 
 const saved = localStorage.getItem("ai-runs-on");
 export const state = reactive({

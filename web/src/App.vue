@@ -5,6 +5,8 @@ import { api } from "./lib/api";
 import { desktop, go, macApp, say, state, utcOffset, type Me } from "./lib/store";
 import Link from "./parts/Link.vue";
 import Modal from "./parts/Modal.vue";
+import ModelMenu from "./parts/ModelMenu.vue";
+import PlanModal from "./parts/PlanModal.vue";
 import RunsOn from "./parts/RunsOn.vue";
 import CourseForm from "./parts/CourseForm.vue";
 import Home from "./views/Home.vue";
@@ -50,6 +52,7 @@ const topUp = () => { if (state.topUp) location.href = state.topUp; };
       <button v-if="state.me && !state.me.courses.length" class="nav" @click="adding = true"><span class="dot" />Add your first course</button>
       <span class="grow" />
       <RunsOn />
+      <ModelMenu />
       <!-- In its own tab: a download in this one would ask to lose a recording in progress. -->
       <a v-if="macApp" :href="macApp" target="_blank" rel="noopener" class="btn" style="margin: 8px 0" title="For Macs with an Apple chip"><Download :size="18" />Download desktop app</a>
       <Link to="/settings" class="nav" :class="{ on: at.screen === 'settings' }"><Gear :size="18" />Settings</Link>
@@ -76,5 +79,6 @@ const topUp = () => { if (state.topUp) location.href = state.topUp; };
     <p class="soft">Notes, flashcards, quizzes and the tutor use a little AI, usually a cent or two a set. Your sets and flashcards keep working either way.<template v-if="desktop?.ai"> Or use your own Claude or ChatGPT plan: choose it in the sidebar.</template></p>
     <div class="row" style="margin-top: 20px; justify-content: flex-end"><button class="btn" @click="state.topUp = null">Not now</button><button class="btn main" @click="topUp">Add money</button></div>
   </Modal>
+  <PlanModal />
   <div v-if="state.toast" class="toast" role="status">{{ state.toast }}</div>
 </template>

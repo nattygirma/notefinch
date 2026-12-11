@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { DEFAULT } from "../../../server/lib/voices";
-import { api } from "../lib/api";
+import { ai, changeAi as change, loadAi as load, type Ai } from "../lib/models";
+import { PLANS } from "../lib/plans";
 import { voice } from "../lib/player";
 import { LANGUAGES, spoken } from "../lib/speech";
-import { desktop, macApp, plural, say, state, toast } from "../lib/store";
+import { desktop, macApp, plural, say, state } from "../lib/store";
+import ModelMenu from "../parts/ModelMenu.vue";
 import RunsOn from "../parts/RunsOn.vue";
 import Link from "../parts/Link.vue";
 import Mcp from "../parts/Mcp.vue";
@@ -15,16 +17,11 @@ const TABS = [["", "General"], ["ai", "AI"], ["mcp", "MCP"]] as const;
 const lang = ref(spoken.get());
 
 // ---- AI
-type Ai = { enabled: boolean; model: string; effort: "low" | "medium" | "high"; default_model: string; can_change: boolean; used: { n: number; micros: number; waiting: number }; appkeep: { model: string | null; effort: string | null }; models: { id: string; name: string; images: boolean; times: number | null }[] };
-const ai = ref<Ai | null>(null), failed = ref(false);
-async function loadAi() { failed.value = false; try { ai.value = await api.get<Ai>("/api/settings/ai"); } catch (e) { failed.value = true; say(e); } }
-async function change(b: Partial<Pick<Ai, "enabled" | "model" | "effort">>) {
-  const was = { ...ai.value! };
-  Object.assign(ai.value!, b);
-  try { Object.assign(ai.value!, await api.put("/api/settings/ai", b)); toast("Saved."); } catch (e) { ai.value = was; say(e); }
-}
-const nameOf = (id: string) => ai.value?.models.find((m) => m.id === id)?.name ?? id;
-const others = computed(() => ai.value?.models.filter((m) => m.id !== ai.value!.default_model) ?? []);
+const failed = ref(false);
+async function loadAi() { failed.value = false; try { await load(); } catch (e) { failed.value = true; say(e); } }
+/** The student's own plan, when that's what answers. What's set on AppKeep is only for the balance. */
+const plan = computed(() => (state.runsOn === "appkeep" ? null : PLANS[state.runsOn].name));
+const set = computed(() => (plan.value ? null : ai.value?.appkeep.effort));
 const spent = computed(() => {
   const u = ai.value?.used;
   if (!u?.n) return "Nothing in the last 30 days.";
@@ -32,8 +29,6 @@ const spent = computed(() => {
   const sum = u.waiting === u.n ? "the price is still being worked out" : cents < 1 ? "under a cent" : cents < 100 ? `about ${Math.round(cents)}¢` : `about $${(cents / 100).toFixed(2)}`;
   return `${plural(u.n, "AI reply", "AI replies")} in the last 30 days: ${sum}.`;
 });
-
-const extra = (m: Ai["models"][number]) => [m.times && m.times > 1 ? `, costs about ${m.times} times more` : "", m.images ? "" : ", can't read photos"].join("");
 
 // ---- voices
 const SPEAKERS = [["read", "Read aloud"], ["a", "Lesson: explains"], ["b", "Lesson: asks"]] as const;
@@ -47,25 +42,22 @@ watch(() => p.tab, (t) => { if (t === "ai") loadAi(); }, { immediate: true });
   <div class="tabs"><Link v-for="[id, name] in TABS" :key="id" :to="id ? `/settings/${id}` : '/settings'" :class="{ on: tab === id }">{{ name }}</Link></div>
 
   <div v-if="tab === 'ai'" class="settings">
-    <p v-if="!ai" class="soft">{{ failed ? "Couldn't load this." : "Loading…" }} <button v-if="failed" class="btn small" @click="loadAi">Try again</button></p>
+    <p v-if="!ai?.used" class="soft">{{ failed ? "Couldn't load this." : "Loading…" }} <button v-if="failed" class="btn small" @click="loadAi">Try again</button></p>
     <template v-else>
       <section class="group"><h2 class="sr">AI</h2><div class="rows">
         <label class="set switch"><span class="name">Use AI</span><input type="checkbox" role="switch" :checked="ai.enabled" :disabled="!ai.can_change" @change="change({ enabled: ($event.target as HTMLInputElement).checked })" /></label>
         <div v-if="desktop?.ai" class="set"><RunsOn /></div>
-        <div class="set"><label class="name" for="am">Model<span v-if="ai.appkeep.model" class="soft small">Set on AppKeep</span></label>
-          <select id="am" class="field" :value="ai.appkeep.model ?? ai.model" :disabled="!ai.can_change || !ai.enabled || !!ai.appkeep.model" @change="change({ model: ($event.target as HTMLSelectElement).value })">
-            <option v-if="ai.appkeep.model" :value="ai.appkeep.model">{{ nameOf(ai.appkeep.model) }}</option>
-            <template v-else><option value="">{{ nameOf(ai.default_model) }} (recommended)</option><option v-for="m in others" :key="m.id" :value="m.id">{{ m.name }}{{ extra(m) }}</option></template>
-          </select></div>
-        <div class="set"><label class="name" for="ae">Thinking<span v-if="ai.appkeep.effort" class="soft small">Set on AppKeep</span></label>
-          <select id="ae" class="field" :value="ai.appkeep.effort ?? ai.effort" :disabled="!ai.can_change || !ai.enabled || !!ai.appkeep.effort" @change="change({ effort: ($event.target as HTMLSelectElement).value as Ai['effort'] })">
+        <div class="set"><ModelMenu all><span v-if="!plan && ai.appkeep.model" class="soft small">Set on AppKeep</span></ModelMenu></div>
+        <div class="set"><label class="name" for="ae">Thinking<span v-if="set" class="soft small">Set on AppKeep</span></label>
+          <select id="ae" class="field" :value="set ?? ai.effort" :disabled="!ai.can_change || !ai.enabled || !!set" @change="change({ effort: ($event.target as HTMLSelectElement).value as Ai['effort'] })">
             <option value="low">Quick (recommended)</option><option value="medium">Careful</option><option value="high">Most careful</option>
-            <option v-if="ai.appkeep.effort && !['low', 'medium', 'high'].includes(ai.appkeep.effort)" :value="ai.appkeep.effort">{{ ai.appkeep.effort }}</option>
+            <option v-if="set && !['low', 'medium', 'high'].includes(set)" :value="set">{{ set }}</option>
           </select></div>
-        <p v-if="!ai.can_change" class="set soft small">Only an owner or admin can change these.</p>
+        <p v-if="!ai.can_change" class="set soft small">Only an owner or admin can {{ plan ? "turn off AI or change the thinking" : "change these" }}.</p>
       </div></section>
       <section class="group"><h2>What it costs</h2><div class="rows">
-        <p class="set soft">Recording and studying are free. Everything else uses your AppKeep AI balance, and nothing renews by itself.{{ desktop ? "" : " In the Notefinch Mac app you can use your own Claude or ChatGPT plan instead." }}</p>
+        <p v-if="plan" class="set soft">Recording and studying are free. Anything AI writes uses your {{ plan }} plan. YouTube videos and Gemini's voices still use your AppKeep AI balance, and nothing renews by itself.</p>
+        <p v-else class="set soft">Recording and studying are free. Everything else uses your AppKeep AI balance, and nothing renews by itself.{{ desktop ? "" : " In the Notefinch Mac app you can use your own Claude or ChatGPT plan instead." }}</p>
         <p class="set">{{ spent }}</p>
       </div></section>
     </template>

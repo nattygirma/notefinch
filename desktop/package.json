@@ -1,7 +1,7 @@
 {
   "name": "notefinch-desktop",
   "productName": "Notefinch",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Notefinch for Mac: record any lecture, online or in the room",
   "private": true,
   "license": "MIT",

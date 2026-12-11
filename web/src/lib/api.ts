@@ -1,3 +1,5 @@
+import { askedModel } from "./models";
+import { connect } from "./plans";
 import { desktop, state, type Plan } from "./store";
 
 export class ApiError extends Error {
@@ -32,13 +34,18 @@ export const api = {
 /** The same request, answered by the student's own Claude or ChatGPT: the server says what to ask, the Mac app asks it. */
 async function onMac(path: string, body: any, onText: (full: string) => void): Promise<any> {
   const which = state.runsOn as Plan, answers: string[] = [];
+  let offered = false;
   for (;;) {
     const res = await send("POST", path, { ...body, answers }, { "x-notefinch-ai": "mac" });
     if (!res.ok) return fail(res);
     const data = await res.json();
     if (!data.ask) return data;
     const before = answers.map((a) => `${a}\n\n`).join("");
-    const r = await desktop!.ai!.run(which, data.ask, (t) => onText(before + t));
+    const r = await desktop!.ai!.run(which, { ...data.ask, model: askedModel(which) }, (t) => onText(before + t));
+    if (r.needs && !offered) {
+      offered = true;
+      if (await connect(which, r.needs === "signed-out")) continue;
+    }
     if (!r.text) throw new ApiError(502, r.error || "That didn't work. Try again.");
     answers.push(r.text);
     onText(before + r.text);
