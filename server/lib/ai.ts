@@ -30,7 +30,7 @@ export class NeedsMac extends Error {
   ask: Record<string, unknown>;
   constructor(ask: Record<string, unknown>) { super("Needs an answer from the Mac app"); this.ask = ask; }
 }
-const aiOff = () => new HttpError(403, "AI is turned off for Notefinch. An owner or admin can turn it on in Settings.", { reason: "ai_off" });
+export const aiOff = () => new HttpError(403, "AI is turned off for Notefinch. An owner or admin can turn it on in Settings.", { reason: "ai_off" });
 
 /** Starts one AI reply. Being out of money or refused before it starts is thrown as an HttpError the screens understand. */
 async function open(env: Env, user: User, o: AskOptions) {

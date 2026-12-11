@@ -7,6 +7,8 @@ import { LANGUAGES, prepare, resample, speech, spoken, transcribe } from "../lib
 import { desktop, go, plural, say, state, toast } from "../lib/store";
 
 type Phase = "ready" | "starting" | "on" | "finishing" | "failed";
+/** The set it's being added to, if it's one that's already there. */
+const into = Number(new URLSearchParams(state.query).get("set")) || 0, intoTitle = computed(() => state.me?.sets.find((s) => s.id === into)?.title);
 const phase = ref<Phase>("ready"), paused = ref(false), secs = ref(0), level = ref(0);
 /** Seconds without a sound: better to hear about it now than after the lecture. */
 const quiet = ref(0);
@@ -83,11 +85,13 @@ async function save() {
   }
   try {
     const name = `Recorded ${new Date().toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
-    const { id } = await api.post("/api/sets", { kind: "audio", name, title: name, text: text.value, course_id: course.value });
+    let id = into;
+    if (into) await api.post(`/api/sets/${into}/sources`, { kind: "audio", name, text: text.value });
+    else id = (await api.post("/api/sets", { kind: "audio", name, title: name, text: text.value, course_id: course.value })).id;
     forget();
     state.busy = false;
     if (lost) toast("A part of the recording couldn't be read. The rest is here.");
-    go(`/set/${id}?fresh`);
+    go(into ? `/set/${id}` : `/set/${id}?fresh`);
   } catch (e) { say(e); state.busy = false; phase.value = "failed"; }
 }
 async function useDraft() {
@@ -109,6 +113,7 @@ const bars = computed(() => Array.from({ length: 17 }, (_, i) => Math.max(5, Mat
 </script>
 <template>
   <h1>Record a lecture</h1>
+  <p v-if="into && intoTitle" class="soft clip" style="margin-top: 6px">It goes into {{ intoTitle }}.</p>
 
   <template v-if="phase === 'ready' || phase === 'failed'">
     <div v-if="phase === 'failed'" class="note bad stack" style="margin-top: 18px"><p>{{ speech.error || "The recording couldn't be turned into text." }}</p><div class="row wrap"><button v-if="rec?.audio" class="btn small" @click="saveSound">Save the sound as a file</button><button v-if="text.length >= 40" class="btn small" @click="save">Make a set from what was heard</button></div></div>
@@ -120,7 +125,7 @@ const bars = computed(() => Array.from({ length: 17 }, (_, i) => Math.max(5, Mat
       <p v-if="what !== 'mic' && !desktop" class="note">A window will ask what to share. Pick the tab that's playing, and turn on <b>Share audio</b>. Apps like Zoom need the Notefinch Mac app.</p>
       <div class="row wrap" style="gap: 16px">
         <div style="min-width: 190px"><label class="lab" for="rl">Language</label><select id="rl" v-model="lang" class="field"><option v-for="(n, k) in LANGUAGES" :key="k" :value="k">{{ n }}</option></select></div>
-        <div v-if="state.me?.courses.length" style="min-width: 190px"><label class="lab" for="rc">Course</label><select id="rc" v-model="course" class="field"><option :value="null">None</option><option v-for="c in state.me.courses" :key="c.id" :value="c.id">{{ c.name }}</option></select></div>
+        <div v-if="state.me?.courses.length && !into" style="min-width: 190px"><label class="lab" for="rc">Course</label><select id="rc" v-model="course" class="field"><option :value="null">None</option><option v-for="c in state.me.courses" :key="c.id" :value="c.id">{{ c.name }}</option></select></div>
       </div>
       <button class="btn main" style="min-height: 52px; padding: 12px 26px" @click="start"><Mic :size="20" />Start recording</button>
       <p class="soft small" style="max-width: 62ch">Your device turns the talking into text itself, so the sound never leaves it and recording is free. The first time, it downloads a speech reader (about 80 MB). On a phone, keep the screen on. Check that your school and teacher are OK with recording.</p>

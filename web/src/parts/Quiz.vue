@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from "vue";
 import { LoaderCircle, Sparkles } from "lucide-vue-next";
 import { api, askAi } from "../lib/api";
 import { mdInline } from "../lib/md";
+import Link from "./Link.vue";
 import { plural, say, type Question, type StudySet } from "../lib/store";
 
 const p = defineProps<{ set: StudySet; reload: () => Promise<void>; /** Being made from outside. */ busy?: boolean }>();
@@ -55,6 +56,7 @@ async function make() {
     <div><label class="lab" for="qn">How many questions</label><select id="qn" v-model="count" class="field" style="max-width: 140px"><option :value="5">5</option><option :value="10">10</option><option :value="15">15</option><option :value="20">20</option></select></div>
     <fieldset style="border: 0; padding: 0; margin-inline: 0"><legend class="lab">What kind</legend><label v-for="[id, name] in KINDS" :key="id" class="row" style="padding: 5px 0"><input v-model="kinds" type="checkbox" :value="id" style="width: 18px; height: 18px; accent-color: var(--ink)" />{{ name }}</label></fieldset>
     <div class="row"><button class="btn main" :disabled="making || !kinds.length" @click="make"><component :is="making ? LoaderCircle : Sparkles" :size="18" :class="{ spin: making }" />{{ making ? "Writing questions" : "Make a quiz" }}</button><button v-if="setup && !making" class="btn" @click="setup = false">Cancel</button></div>
+    <p v-if="set.cards.length > 3 && !making" class="soft small">Or take a timed <Link :to="`/set/${set.id}/test`">practice test</Link> made from your cards.</p>
   </div>
   <template v-else>
     <p v-if="set.last_quiz" class="soft small" style="margin-bottom: 14px">Last time: {{ set.last_quiz.score }} of {{ set.last_quiz.total }}</p>
@@ -75,7 +77,7 @@ async function make() {
     </div>
     <div class="row wrap" style="margin-top: 22px">
       <h2 v-if="!left" class="grow">{{ score }} of {{ set.questions.length }} right</h2><span v-else class="soft grow">{{ plural(left, "question") }} to go</span>
-      <button class="btn" @click="reset">Start over</button><button class="btn" :class="{ main: !left }" @click="setup = true">New quiz</button>
+      <Link :to="`/set/${set.id}/test`" class="btn">Practice test</Link><button class="btn" @click="reset">Start over</button><button class="btn" :class="{ main: !left }" @click="setup = true">New quiz</button>
     </div>
   </template>
 </template>

@@ -5,6 +5,7 @@ Notefinch is MIT licensed. It's built with:
 | What | What for | License |
 |---|---|---|
 | [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs) | when each flashcard comes back | MIT |
+| [sql.js](https://github.com/sql-js/sql.js) and [fzstd](https://github.com/101arrowz/fzstd) | opening Anki decks | MIT |
 | [transformers.js](https://github.com/huggingface/transformers.js) and [ONNX Runtime](https://github.com/microsoft/onnxruntime) | running speech recognition in the browser | Apache-2.0, MIT |
 | [Whisper](https://github.com/openai/whisper) base, as [onnx-community/whisper-base](https://huggingface.co/onnx-community/whisper-base) | the speech model; each device downloads it from Hugging Face the first time | MIT (the original), Apache-2.0 |
 | [PDF.js](https://github.com/mozilla/pdf.js) | reading PDFs | Apache-2.0 |

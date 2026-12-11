@@ -3,7 +3,7 @@ import { all, first } from "../lib/db.ts";
 import { bad, int } from "../lib/http.ts";
 import type { App, Ctx } from "../lib/types.ts";
 import { addCards } from "./learn.ts";
-import { createSet, ownSet } from "./sets.ts";
+import { cardsText, createSet, ownSet } from "./sets.ts";
 
 const args = async (c: Ctx): Promise<any> => { const b: any = await c.req.json().catch(() => ({})); return b && typeof b === "object" ? b : {}; };
 
@@ -25,9 +25,9 @@ export function registerTools(app: App) {
   });
   app.post("/_altstack/tools/create_set", async (c) => {
     const b = await args(c);
-    // A set of nothing but flashcards is fine: they're what its quizzes and the tutor work from.
+    // A set of nothing but flashcards is fine.
     const cards = (Array.isArray(b.cards) ? b.cards : []).filter((k: any) => k?.front && k?.back);
-    const text = b.text || b.notes ? b.text : cards.map((k: any) => `${k.front}\n${k.back}`).join("\n\n");
+    const text = b.text || b.notes ? b.text : cardsText(cards);
     const id = await createSet(c.env, c.get("user"), { title: b.title, text, notes: b.notes }, cards.length ? 0 : 40);
     return c.json({ id, cards_added: await addCards(c.env, c.get("user"), id, b.cards), url: `${c.env.ALTSTACK.appUrl.replace(/\/+$/, "")}/set/${id}` });
   });

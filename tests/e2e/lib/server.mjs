@@ -73,6 +73,7 @@ export async function startServer({ quiet = true, dir = BUILD_DIR } = {}) {
     compatibility_flags: ["nodejs_compat"],
     d1_databases: [{ binding: "DB", database_name: "notefinch-e2e", database_id: "00000000-0000-0000-0000-000000000000", migrations_dir: path.relative(dir, path.join(APP_DIR, "migrations")) }],
     kv_namespaces: [{ binding: "KV", id: "notefinch-e2e-kv" }],
+    r2_buckets: [{ binding: "MEDIA", bucket_name: "notefinch-e2e-media" }],
     assets: { directory: "static", binding: "ASSETS", run_worker_first: true, not_found_handling: "none" },
   };
   const configPath = path.join(dir, "wrangler.jsonc");

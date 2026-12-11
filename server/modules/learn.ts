@@ -13,7 +13,7 @@ const READ_LIMIT = 150_000;
 const MAX_CARDS = 1000;
 
 /** What to make cards and questions from: all of it, or the notes when it's too long. */
-async function studyText(env: Env, s: SetRow): Promise<string> {
+export async function studyText(env: Env, s: SetRow): Promise<string> {
   const passages = await passagesOf(env, s.id);
   const total = passages.reduce((n, p) => n + p.length, 0);
   if (total <= READ_LIMIT) return passages.join("\n\n");
@@ -63,6 +63,12 @@ export function registerLearn(app: App) {
     const s = await ownSet(c.env, c.get("user"), c.req.param("id"));
     if (!(await addCards(c.env, c.get("user"), s.id, [await body(c)]))) throw bad("A card needs a front and a back.");
     return c.json({ ok: true });
+  });
+  // Brought in from Quizlet, Anki or a spreadsheet.
+  app.post("/api/sets/:id/cards/import", async (c) => {
+    const s = await ownSet(c.env, c.get("user"), c.req.param("id")), added = await addCards(c.env, c.get("user"), s.id, (await body(c)).cards);
+    if (!added) throw bad("There weren't any cards in that.");
+    return c.json({ added });
   });
   app.patch("/api/cards/:id", async (c) => {
     const k = await ownCard(c.env, c.get("user"), c.req.param("id")), b = await body(c);

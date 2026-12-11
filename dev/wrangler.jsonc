@@ -6,5 +6,6 @@
   "compatibility_flags": ["nodejs_compat"],
   "d1_databases": [{ "binding": "DB", "database_name": "notefinch-dev", "database_id": "00000000-0000-0000-0000-000000000000", "migrations_dir": "../migrations" }],
   "kv_namespaces": [{ "binding": "KV", "id": "notefinch-dev-kv" }],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "notefinch-dev-media" }],
   "assets": { "directory": "../dist/static", "binding": "ASSETS", "run_worker_first": true, "not_found_handling": "none" }
 }

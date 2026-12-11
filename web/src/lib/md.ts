@@ -35,6 +35,3 @@ const clean = (html: string) => DOMPurify.sanitize(html, { FORBID_TAGS: ["img", 
 export const md = (text: string) => clean(marked.parse(text ?? "", { async: false }) as string);
 /** For one line: a card's side, a question. */
 export const mdInline = (text: string) => clean(marked.parseInline(text ?? "", { async: false }) as string);
-
-/** Notes as words to read aloud. */
-export const plain = (text: string) => text.replace(/\$\$?[^$]+\$\$?/g, " formula ").replace(/^\s*\|.*\|\s*$/gm, "").replace(/[#*_`>~]/g, "").replace(/\n+/g, ". ").replace(/\.\s*\./g, ".").trim();

@@ -2,6 +2,7 @@
 // (never published). It signs you in as a fake member, sets the identity
 // headers, serves static files first (as the platform does) and mocks
 // env.ALTSTACK. No real AI is called: replies are made up from the material.
+import manifest from "../altstack.json" with { type: "json" };
 import app from "../server/index.ts";
 import type { AiStreamResult, Env } from "../server/lib/types.ts";
 
@@ -31,6 +32,7 @@ function madeUp(request: any): string {
       : i % 3 === 1 ? { kind: "blank", prompt: s.replace(/\S+([.!?]*)$/, "____$1"), options: [], answer: (/(\S+?)[.!?]*$/.exec(s) ?? ["", "it"])[1], explain: "Word for word." }
         : { kind: "short", prompt: `Explain "${about(s)}" in your own words.`, options: [], answer: s, explain: s }).filter((q: any) => (asked.match(/Use only these kinds: ([^.]+)\./)?.[1] ?? "").includes(q.kind)),
   });
+  if (schema.includes('"turns"')) return JSON.stringify({ title: `About ${about(lines[0] ?? "this")}`, turns: lines.slice(0, 8).flatMap((s) => [{ who: "b", text: `Wait, what's this about "${about(s)}"?` }, { who: "a", text: s }]) });
   if (schema.includes('"correct"')) return JSON.stringify({ correct: !/no idea/.test(asked), feedback: "Graded by the local stand-in." });
   if (system.startsWith("You turn a student's")) {
     const term = (s: string) => s.replace(/^(\S+ ?\S*)/, "**$1**");
@@ -62,12 +64,31 @@ async function fakeStream(env: DevEnv, request: any): Promise<AiStreamResult> {
   return { ok: true, id: crypto.randomUUID(), model: request.model, stream };
 }
 
+/** Gemini's voices: quiet tones as long as the talking would be. */
+async function fakeSpeech(env: DevEnv, request: any): Promise<any> {
+  const st = await aiState(env);
+  st.calls = [...st.calls, { speech: true, ...request }].slice(-10);
+  const next = st.replies[0]?.speech ? st.replies.shift() : null;
+  await env.KV.put("dev_ai", JSON.stringify(st));
+  if (st.broke) return { ok: false, reason: "insufficient_funds" };
+  if (next?.error) throw new Error("The voices are busy.");
+  await new Promise((r) => setTimeout(r, 400));
+  const rate = 8000, seconds = Math.max(2, Math.min(60, request.turns.reduce((n: number, t: any) => n + t.text.length, 0) / 60)), count = Math.round(rate * seconds);
+  const audio = new Uint8Array(44 + count * 2), v = new DataView(audio.buffer);
+  [0x52494646, 0x57415645, 0x666d7420, 0x64617461].forEach((w, i) => v.setUint32([0, 8, 12, 36][i], w));
+  v.setUint32(4, 36 + count * 2, true); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); v.setUint32(40, count * 2, true);
+  for (let i = 0; i < count; i++) v.setInt16(44 + i * 2, Math.sin((i / rate) * 440) * 900, true);
+  return { ok: true, audio, content_type: "audio/wav", seconds: count / rate, charged_micros: Math.round(seconds * 250) };
+}
+
 function altstack(env: DevEnv, appUrl: string): Env["ALTSTACK"] {
   return {
     appUrl,
     async log(level, msg) { console.log(`[app ${level}] ${msg}`); },
     ai: {
       stream: (request) => fakeStream(env, request),
+      speech: (request) => fakeSpeech(env, request),
       async usage() { return { result: "done", price_micros: 4200 }; },
       async textModels() {
         return [["claude-haiku-5-5", "Claude Haiku 5.5", 0.1, 0.5, true, true], ["claude-sonnet-5-5", "Claude Sonnet 5.5", 2, 10, true, true], ["claude-opus-5-5", "Claude Opus 5.5", 4, 20, true, true], ["textonly-1", "Text Only 1", 0.2, 1, true, false], ["needs-a-key", "Needs a Key", 1, 5, false, true]]
@@ -86,7 +107,18 @@ function altstack(env: DevEnv, appUrl: string): Env["ALTSTACK"] {
 }
 
 const loginPage = (next: string) => new Response(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><body style="font:16px system-ui;max-width:480px;margin:60px auto;padding:0 16px"><h1>Dev sign-in</h1>${MEMBERS.map((m) => `<p><a href="/_altstack/dev-login?as=${m.id}&next=${encodeURIComponent(next)}">Sign in as ${m.name} (${m.role})</a></p>`).join("")}`, { headers: { "content-type": "text/html; charset=utf-8" } });
-const MCP_JS = `customElements.define("appkeep-mcp", class extends HTMLElement { connectedCallback() { this.innerHTML = '<div style="padding:12px;border:1px dashed #94a3b8;border-radius:8px">On AppKeep this shows your MCP address and setup steps.</div>'; } });`;
+/** AppKeep's own list of MCP keys, for Settings > MCP. */
+async function mcpKeys(req: Request, env: DevEnv, origin: string): Promise<Response> {
+  const kv = `dev_mcp:${/dev_as=([^;]+)/.exec(req.headers.get("cookie") ?? "")?.[1]}`, url = `${origin}/_altstack/mcp`;
+  let keys: any[] = JSON.parse((await env.KV.get(kv)) ?? "[]"), made: any = null;
+  if (req.method === "POST") keys.push((made = { id: crypto.randomUUID(), name: String(((await req.json()) as any).name), created_at: Date.now(), last_used_at: null }));
+  if (req.method === "DELETE") keys = keys.filter((k) => !req.url.endsWith(k.id));
+  await env.KV.put(kv, JSON.stringify(keys));
+  const key = made ? `ask_dev_${made.id.replaceAll("-", "")}` : "YOUR_KEY", step = (label: string, where: string, text: string) => ({ label, steps: [{ where, text }] });
+  return Response.json({ app: "Notefinch", url, keys, new_key: made ? key : undefined, new_key_id: made?.id,
+    setups: [step("Claude Code", "Run in your terminal", `claude mcp add --transport http notefinch ${url} --header "Authorization: Bearer ${key}"`), step("Cursor", "Add to ~/.cursor/mcp.json", JSON.stringify({ mcpServers: { notefinch: { url, headers: { Authorization: `Bearer ${key}` } } } }, null, 2)), step("Other", "Any MCP client that can send a header (Streamable HTTP)", `${url}\nAuthorization: Bearer ${key}`)],
+    tools: manifest.tools });
+}
 
 export default {
   async fetch(req: Request, env: DevEnv, ctx: ExecutionContext) {
@@ -95,7 +127,7 @@ export default {
       if (req.method === "POST") { const b: any = await req.json(); await env.KV.put("dev_ai", JSON.stringify({ replies: b.replies ?? [], broke: !!b.broke, calls: [], owner: b.owner })); }
       return Response.json(await aiState(env));
     }
-    if (url.pathname === "/_altstack/mcp.js") return new Response(MCP_JS, { headers: { "content-type": "text/javascript" } });
+    if (url.pathname.startsWith("/_altstack/mcp/keys")) return mcpKeys(req, env, url.origin);
     if (url.pathname === "/_altstack/login") return loginPage(url.searchParams.get("next") ?? "/");
     if (url.pathname === "/_altstack/dev-login") return new Response(null, { status: 302, headers: { location: url.searchParams.get("next") ?? "/", "set-cookie": `dev_as=${url.searchParams.get("as") ?? "dev-owner"}; Path=/; HttpOnly; SameSite=Lax` } });
     if (url.pathname === "/_altstack/logout") return new Response(null, { status: 302, headers: { location: "/", "set-cookie": "dev_as=; Path=/; Max-Age=0" } });

@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
-import { CircleHelp, Copy, Layers, LoaderCircle, MessageCircle, NotebookText, Pencil, Plus, Printer, RefreshCw, Share2, Sparkles, Trash2, Volume2, VolumeX } from "lucide-vue-next";
+import { Brain, CircleHelp, Copy, FileUp, Grid2x2, Layers, ListChecks, LoaderCircle, MessageCircle, NotebookText, Pencil, Plus, Printer, RefreshCw, Share2, Sparkles, Trash2, Volume2, VolumeX } from "lucide-vue-next";
 import { api, askAi, stream } from "../lib/api";
-import { md, mdInline, plain } from "../lib/md";
-import { go, KIND, plural, replace, say, state, toast, type StudySet } from "../lib/store";
+import { md, mdInline } from "../lib/md";
+import { go, KIND, plural, replace, say, state, toast, type Source, type StudySet } from "../lib/store";
 import Link from "../parts/Link.vue";
+import Listen from "../parts/Listen.vue";
+import ReadAloud from "../parts/ReadAloud.vue";
 import Modal from "../parts/Modal.vue";
 import Quiz from "../parts/Quiz.vue";
 
@@ -15,7 +17,7 @@ const base = `/set/${p.id}`;
 const working = ref<"" | "notes" | "cards" | "quiz" | "chat">(""), draft = ref("");
 const error = ref("");
 let gone = false;
-onUnmounted(() => { gone = true; speechSynthesis?.cancel(); });
+onUnmounted(() => { gone = true; });
 
 async function load() {
   try { set.value = await api.get<StudySet>(`/api/sets/${p.id}`); document.title = `${set.value.title} · Notefinch`; }
@@ -27,7 +29,7 @@ onMounted(async () => {
   await load();
   // A new set makes its own notes, then its cards. Reopening one that got interrupted picks up where it stopped.
   // A recording asks what to make first.
-  if (set.value && set.value.source_kind !== "audio" && !set.value.notes && set.value.chars && !set.value.busy && set.value.ai_on) { if (await makeNotes() && !set.value.cards.length) await makeCards(); }
+  if (set.value && !["audio", "cards", "shared"].includes(set.value.source_kind) && !set.value.notes && set.value.chars && !set.value.busy && set.value.ai_on) { if (await makeNotes() && !set.value.cards.length) await makeCards(); }
 });
 
 async function job(kind: typeof working.value, fn: () => Promise<void>): Promise<boolean> {
@@ -41,7 +43,7 @@ async function job(kind: typeof working.value, fn: () => Promise<void>): Promise
 }
 const makeNotes = () => job("notes", async () => {
   draft.value = "";
-  try { const r = await stream(`/api/sets/${p.id}/notes`, {}, (t) => { draft.value = t; }); if (set.value) { set.value.notes = draft.value.trim(); set.value.title = r.title; } } finally { draft.value = ""; }
+  try { const r = await stream(`/api/sets/${p.id}/notes`, {}, (t) => { draft.value = t; }); if (set.value) { set.value.notes = draft.value.trim(); set.value.title = r.title; set.value.notes_stale = false; } } finally { draft.value = ""; }
 });
 const remake = () => { if (confirm("Write the notes again? This replaces the ones you have, with any changes you made.")) makeNotes(); };
 const makeCards = () => job("cards", async () => { const r = await askAi(`/api/sets/${p.id}/cards/make`, { count: 20 }); await load(); toast(`Made ${plural(r.added, "flashcard")}.`); });
@@ -64,20 +66,8 @@ async function first(what: "notes" | "cards" | "quiz" | "ask") {
 
 // ---- notes
 const editing = ref(false), text = ref(""), reading = ref(false);
-const edit = () => { text.value = set.value!.notes; editing.value = true; };
+const edit = () => { reading.value = false; text.value = set.value!.notes; editing.value = true; };
 async function saveNotes() { try { await api.patch(`/api/sets/${p.id}`, { notes: text.value }); set.value!.notes = text.value; editing.value = false; } catch (e) { say(e); } }
-function readAloud() {
-  if (reading.value) { speechSynthesis.cancel(); reading.value = false; return; }
-  // One long passage stalls in some browsers, so it's read a sentence or two at a time.
-  const parts = plain(set.value!.notes).match(/.{1,220}(?:[.!?]\s|$|\s)/g) ?? [];
-  if (!parts.length) return;
-  reading.value = true;
-  parts.forEach((t, i) => {
-    const u = new SpeechSynthesisUtterance(t);
-    if (i === parts.length - 1) u.onend = () => { reading.value = false; };
-    speechSynthesis.speak(u);
-  });
-}
 const copy = (t: string, done: string) => navigator.clipboard.writeText(t).then(() => toast(done), () => toast("Couldn't copy that."));
 const print = () => window.print();
 
@@ -98,6 +88,7 @@ async function saveCard() {
   try { await (k.id ? api.patch(`/api/cards/${k.id}`, k) : api.post(`/api/sets/${p.id}/cards`, k)); card.value = null; await load(); } catch (e) { say(e); }
 }
 async function dropCard() { try { await api.del(`/api/cards/${card.value!.id}`); card.value = null; await load(); } catch (e) { say(e); } }
+const WAYS = [["learn", Brain, "Learn", "Until you know them all"], ["match", Grid2x2, "Match", "Against the clock"], ["test", ListChecks, "Practice test", "Marked at the end"]] as const;
 const due = computed(() => set.value?.cards.filter((k) => k.state === 0 || k.due <= Date.now()).length ?? 0);
 
 // ---- chat
@@ -119,8 +110,14 @@ async function clearChat() { if (confirm("Clear this chat?")) try { await api.de
 const IDEAS = ["Explain the hardest idea here simply", "What's most likely to be on the exam?", "Ask me questions until I get one wrong"];
 
 // ---- source
-const source = ref<string | null>(null);
-async function loadSource() { try { source.value = (await api.get(`/api/sets/${p.id}/source`)).text; } catch (e) { say(e); } }
+const source = ref<string | null>(null), open = ref(0);
+async function loadSource() { try { source.value = (await api.get(`/api/sets/${p.id}/source${open.value ? `?source=${open.value}` : ""}`)).text; } catch (e) { say(e); } }
+function show(id: number) { open.value = id; source.value = null; }
+const called = (s: Source) => s.name || KIND[s.kind] || "Something else";
+async function drop(s: Source) {
+  if (!confirm(`Take “${called(s)}” out of this set?`)) return;
+  try { await api.del(`/api/sets/${p.id}/sources/${s.id}`); open.value = 0; source.value = null; await load(); } catch (e) { say(e); }
+}
 </script>
 
 <template>
@@ -132,15 +129,17 @@ async function loadSource() { try { source.value = (await api.get(`/api/sets/${p
       <button class="btn quiet" aria-label="Delete set" @click="remove"><Trash2 :size="18" /></button>
     </div>
     <div class="row wrap soft small noprint" style="margin-top: 8px">
-      <a v-if="set.source_url" :href="set.source_url" target="_blank" rel="noopener">{{ KIND[set.source_kind] }}</a><span v-else class="clip" style="max-width: 100%">{{ (set.source_name !== set.title && set.source_name) || KIND[set.source_kind] }}</span>
-      <label v-if="state.me?.courses.length" class="row" style="gap: 6px"><span class="sr">Course</span><select class="field" style="min-height: 32px; padding: 3px 8px; font-size: 14px; width: auto" :value="set.course_id ?? ''" @change="set.course_id = Number(($event.target as HTMLSelectElement).value) || null; save({ course_id: set.course_id })"><option value="">No course</option><option v-for="c in state.me.courses" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
+      <Link v-if="set.sources.length > 1" :to="`${base}/source`">{{ plural(set.sources.length, "source") }}</Link>
+      <a v-else-if="set.source_url" :href="set.source_url" target="_blank" rel="noopener">{{ KIND[set.source_kind] }}</a><span v-else class="clip" style="max-width: 100%">{{ (set.source_name !== set.title && set.source_name) || KIND[set.source_kind] }}</span>
+      <label v-if="state.me?.courses.length" class="row" style="gap: 6px"><span class="sr">Course</span><select class="field" style="min-height: 34px; padding: 3px 34px 3px 11px; background-position: right 10px center; font-size: 14px; width: auto" :value="set.course_id ?? ''" @change="set.course_id = Number(($event.target as HTMLSelectElement).value) || null; save({ course_id: set.course_id })"><option value="">No course</option><option v-for="c in state.me.courses" :key="c.id" :value="c.id">{{ c.name }}</option></select></label>
     </div>
     <div class="tabs">
       <Link :to="base" :class="{ on: tab === 'notes' }">Notes</Link>
       <Link :to="`${base}/cards`" :class="{ on: tab === 'cards' }">Flashcards<span v-if="set.cards.length">{{ set.cards.length }}</span></Link>
       <Link :to="`${base}/quiz`" :class="{ on: tab === 'quiz' }">Quiz</Link>
+      <Link v-if="set.can_listen" :to="`${base}/listen`" :class="{ on: tab === 'listen' }">Listen</Link>
       <Link :to="`${base}/ask`" :class="{ on: tab === 'ask' }">Ask</Link>
-      <Link :to="`${base}/source`" :class="{ on: tab === 'source' }">Original</Link>
+      <Link :to="`${base}/source`" :class="{ on: tab === 'source' }">Original<span v-if="set.sources.length > 1">{{ set.sources.length }}</span></Link>
     </div>
 
     <template v-if="tab === 'notes'">
@@ -156,14 +155,16 @@ async function loadSource() { try { source.value = (await api.get(`/api/sets/${p
       <template v-else-if="set.notes">
         <div class="row wrap noprint" style="gap: 2px; margin: -14px 0 18px -10px">
           <button class="btn quiet small" @click="edit"><Pencil :size="16" />Edit</button>
-          <button class="btn quiet small" @click="readAloud"><component :is="reading ? VolumeX : Volume2" :size="16" />{{ reading ? "Stop" : "Read aloud" }}</button>
+          <button v-if="set.can_listen && set.ai_on" class="btn quiet small" :aria-pressed="reading" @click="reading = !reading"><component :is="reading ? VolumeX : Volume2" :size="16" />{{ reading ? "Stop reading" : "Read aloud" }}</button>
           <button class="btn quiet small" @click="copy(set.notes, 'Notes copied.')"><Copy :size="16" />Copy</button>
           <button class="btn quiet small" @click="print"><Printer :size="16" />Print</button>
           <button v-if="set.chars" class="btn quiet small" :disabled="!!working" @click="remake"><RefreshCw :size="16" />Write again</button>
         </div>
+        <div v-if="set.notes_stale" class="note row wrap noprint" style="margin-bottom: 18px"><span class="grow">You've changed what this set is made from since these notes were written.</span><button class="btn small" :disabled="!!working" @click="remake">Write them again</button></div>
         <div class="notes" v-html="md(set.notes)" />
         <p v-if="working === 'cards'" class="row soft noprint" role="status" style="margin-top: 26px"><LoaderCircle :size="18" class="spin" />Making flashcards</p>
         <div v-else-if="!working" class="row wrap noprint" style="margin-top: 30px"><Link v-if="set.cards.length" :to="`/study?set=${set.id}`" class="btn main">Study {{ plural(set.cards.length, "flashcard") }}</Link><button v-else class="btn main" @click="makeCards"><Sparkles :size="18" />Make flashcards</button><Link :to="`${base}/quiz`" class="btn">Take a quiz</Link></div>
+        <ReadAloud v-if="reading" :id="set.id" :key="set.notes" @close="reading = false" />
       </template>
       <div v-else-if="asking" class="first">
         <p v-if="error" class="note bad" style="margin-bottom: 18px">{{ error }}</p>
@@ -182,14 +183,17 @@ async function loadSource() { try { source.value = (await api.get(`/api/sets/${p
         <Link v-if="due" :to="`/study?set=${set.id}`" class="btn main">Study {{ plural(Math.min(due, 300), "card") }}</Link>
         <Link v-if="set.cards.length" :to="`/study?set=${set.id}&all=1`" class="btn" title="Every card, without changing when it comes back">Go through all</Link>
         <button class="btn" :class="{ main: !set.cards.length }" :disabled="!!working" @click="makeCards"><component :is="working === 'cards' ? LoaderCircle : Sparkles" :size="18" :class="{ spin: working === 'cards' }" />{{ working === "cards" ? "Making cards" : set.cards.length ? "Make more" : "Make flashcards" }}</button>
+        <Link :to="`/new?cards&set=${set.id}`" class="btn quiet"><FileUp :size="18" />Import</Link>
         <button class="btn quiet" @click="card = { id: 0, front: '', back: '' }"><Plus :size="18" />Add one</button>
       </div>
+      <div v-if="set.cards.length > 1" class="row wrap ways"><Link v-for="[id, icon, name, hint] in WAYS" :key="id" :to="`${base}/${id}`"><component :is="icon" :size="20" /><span><strong>{{ name }}</strong><span class="soft small">{{ hint }}</span></span></Link></div>
       <p v-if="!set.cards.length" class="soft" style="margin-top: 18px">Flashcards come back just before you'd forget them, so a few minutes a day is enough.</p>
       <ul v-else class="cardlist">
         <li v-for="k in set.cards" :key="k.id"><div class="notes small-md" style="font-weight: 600" v-html="mdInline(k.front)" /><div class="notes small-md" v-html="mdInline(k.back)" /><button class="btn quiet small" aria-label="Edit card" @click="card = { ...k }"><Pencil :size="16" /></button></li>
       </ul>
     </template>
 
+    <Listen v-else-if="tab === 'listen' && set.can_listen" :set="set" :reload="load" />
     <Quiz v-else-if="tab === 'quiz'" :set="set" :reload="load" :busy="working === 'quiz'" />
 
     <template v-else-if="tab === 'ask'">
@@ -207,13 +211,17 @@ async function loadSource() { try { source.value = (await api.get(`/api/sets/${p
     </template>
 
     <template v-else>
-      <div v-if="source === null" :ref="() => { if (source === null) loadSource(); }" class="soft">Loading…</div>
+      <div class="row wrap" style="margin-bottom: 18px"><Link :to="`/new?file&set=${set.id}`" class="btn"><Plus :size="18" />Add to this set</Link><span class="soft small">Slides, a chapter, another recording</span></div>
+      <ul v-if="set.sources.length > 1" class="sourcelist">
+        <li v-for="s in set.sources" :key="s.id" :class="{ on: open === s.id }"><button class="grow clip" :aria-pressed="open === s.id" @click="show(open === s.id ? 0 : s.id)">{{ called(s) }}<span class="soft small">{{ KIND[s.kind] }}</span></button><button class="btn quiet small" :aria-label="`Take out ${called(s)}`" @click="drop(s)"><Trash2 :size="16" /></button></li>
+      </ul>
+      <div v-if="source === null" :key="open" :ref="() => { if (source === null) loadSource(); }" class="soft">Loading…</div>
       <div v-else class="notes" style="white-space: pre-wrap; font-size: 16px">{{ source }}</div>
     </template>
 
     <Modal v-if="sharing" @close="sharing = false">
       <h2>Share this set</h2>
-      <p class="soft">Anyone with the link can read the notes and flip through the cards. They can't see your chat or the original.</p>
+      <p class="soft">Anyone with the link can read the notes and flip through the cards. They can save a copy to their own Notefinch. They can't see your chat or the original.</p>
       <div class="stack" style="margin-top: 18px">
         <template v-if="set.share_url"><input class="field" readonly :value="set.share_url" aria-label="Link" @focus="($event.target as HTMLInputElement).select()" /><div class="row"><button class="btn main" @click="copy(set!.share_url!, 'Link copied.')">Copy link</button><button class="btn" @click="share(false)">Turn off</button></div></template>
         <button v-else class="btn main" @click="share(true)">Make a link</button>

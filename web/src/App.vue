@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
-import { BookOpen, House, Mic, Plus, Settings as Gear } from "lucide-vue-next";
+import { BookOpen, Download, House, Mic, Plus, Settings as Gear } from "lucide-vue-next";
 import { api } from "./lib/api";
-import { desktop, go, say, state, utcOffset, type Me } from "./lib/store";
+import { desktop, go, macApp, say, state, utcOffset, type Me } from "./lib/store";
 import Link from "./parts/Link.vue";
 import Modal from "./parts/Modal.vue";
 import RunsOn from "./parts/RunsOn.vue";
 import CourseForm from "./parts/CourseForm.vue";
 import Home from "./views/Home.vue";
 import New from "./views/New.vue";
+import Practice from "./views/Practice.vue";
 import Record from "./views/Record.vue";
+import Save from "./views/Save.vue";
 import SetView from "./views/SetView.vue";
 import Study from "./views/Study.vue";
 import Settings from "./views/Settings.vue";
@@ -20,6 +22,7 @@ const at = computed(() => {
   return { screen: a, id: b, tab: c };
 });
 const shared = computed(() => at.value.screen === "s");
+const practice = computed(() => at.value.screen === "set" && ["learn", "match", "test"].includes(at.value.tab));
 const adding = ref(false);
 
 async function load() { try { state.me = await api.get<Me>(`/api/me?tz=${utcOffset()}`); } catch (e) { say(e); } }
@@ -34,6 +37,7 @@ const topUp = () => { if (state.topUp) location.href = state.topUp; };
   <div class="drag" />
   <Shared v-if="shared" :key="at.id" :token="at.id" />
   <Study v-else-if="at.screen === 'study'" :key="state.query" />
+  <Practice v-else-if="practice" :key="state.path" :id="Number(at.id)" :way="at.tab" />
   <div v-else class="frame">
     <nav class="side" aria-label="Main">
       <Link to="/" class="brand"><img src="/icon.svg" alt="" />Notefinch</Link>
@@ -46,10 +50,13 @@ const topUp = () => { if (state.topUp) location.href = state.topUp; };
       <button v-if="state.me && !state.me.courses.length" class="nav" @click="adding = true"><span class="dot" />Add your first course</button>
       <span class="grow" />
       <RunsOn />
+      <!-- In its own tab: a download in this one would ask to lose a recording in progress. -->
+      <a v-if="macApp" :href="macApp" target="_blank" rel="noopener" class="btn" style="margin: 8px 0" title="For Macs with an Apple chip"><Download :size="18" />Download desktop app</a>
       <Link to="/settings" class="nav" :class="{ on: at.screen === 'settings' }"><Gear :size="18" />Settings</Link>
     </nav>
     <main class="page">
       <New v-if="at.screen === 'new'" />
+      <Save v-else-if="at.screen === 'save'" :key="state.query" />
       <Record v-else-if="at.screen === 'record'" />
       <SetView v-else-if="at.screen === 'set'" :key="at.id" :id="Number(at.id)" :tab="at.tab" />
       <Settings v-else-if="at.screen === 'settings'" :tab="at.id" />

@@ -1,6 +1,6 @@
 {
   "name": "notefinch",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "type": "module",
   "description": "Lectures, PDFs and videos turned into notes, flashcards and quizzes, on AppKeep.",
@@ -20,17 +20,20 @@
     "@huggingface/transformers": "^4.3.2",
     "dompurify": "^3.5.1",
     "fflate": "^0.8.4",
+    "fzstd": "^0.1.1",
     "hono": "^4.13.24",
     "katex": "^0.19.1",
     "lucide-vue-next": "^1.0.0",
     "marked": "^18.4.1",
     "pdfjs-dist": "^6.5.438",
+    "sql.js": "^1.17.0",
     "ts-fsrs": "^5.4.2",
     "vue": "^3.5.47"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261209.1",
     "@types/dompurify": "^3.0.5",
+    "@types/sql.js": "^1.16.1",
     "@vitejs/plugin-vue": "^5.2.4",
     "esbuild": "^0.25.12",
     "typescript": "^5.9.3",

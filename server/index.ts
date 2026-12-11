@@ -6,6 +6,7 @@ import { HttpError } from "./lib/http.ts";
 import type { Env, Vars } from "./lib/types.ts";
 import { registerImport } from "./modules/import.ts";
 import { registerLearn } from "./modules/learn.ts";
+import { registerLessons } from "./modules/lessons.ts";
 import { registerSets } from "./modules/sets.ts";
 import { registerSettings } from "./modules/settings.ts";
 import { registerTools } from "./modules/tools.ts";
@@ -15,7 +16,8 @@ declare const __INDEX_HTML__: string | null;
 
 const app = new Hono<{ Bindings: Env; Variables: Vars }>();
 
-// Speech recognition is WebAssembly, and its model comes from Hugging Face. Nothing is sent there.
+// Speech recognition is WebAssembly, and its model comes from Hugging Face. Nothing is sent there. A set a friend
+// shared is read from their own copy's address.
 const SECURITY = {
   "content-security-policy": [
     "default-src 'self'",
@@ -25,7 +27,7 @@ const SECURITY = {
     "font-src 'self' https://fonts.gstatic.com data:",
     "img-src 'self' data: blob:",
     "media-src 'self' blob:",
-    "connect-src 'self' blob: https://huggingface.co https://*.huggingface.co https://*.hf.co",
+    "connect-src 'self' blob: https://huggingface.co https://*.huggingface.co https://*.hf.co https://*.appkeep.app",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",
@@ -50,6 +52,7 @@ app.use("/api/*", requireUser);
 app.use("/_altstack/tools/*", requireUser);
 registerSets(app);
 registerLearn(app);
+registerLessons(app);
 registerImport(app);
 registerSettings(app);
 registerTools(app);
@@ -64,7 +67,7 @@ const page = async (c: any, status = 200) => {
 app.get("/s/:token", (c) => page(c));
 
 // Every screen of the app is the same page; signing in is AppKeep's.
-const SCREENS = /^\/(?:$|new$|record$|study$|settings(?:\/(?:ai|mcp))?$|set\/\d+(?:\/[a-z]+)?$|course\/\d+$)/;
+const SCREENS = /^\/(?:$|new$|record$|study$|save$|settings(?:\/(?:ai|mcp))?$|set\/\d+(?:\/[a-z]+)?$|course\/\d+$)/;
 app.get("*", (c) => {
   const url = new URL(c.req.url);
   if (!SCREENS.test(url.pathname)) return c.text("Not found", 404);

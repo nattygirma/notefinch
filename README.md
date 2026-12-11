@@ -7,6 +7,8 @@ Record a lecture, or add a PDF, a video or photos of your notes. Notefinch turns
 - **Recording is free and private.** Your own device turns the talking into text (Whisper, in the browser), so the sound is never uploaded.
 - **Flashcards come back just before you'd forget them**, and before your exam (FSRS, the method Anki uses).
 - **Quizzes explain their answers**, and a tutor answers questions from your own material.
+- **Learn, match and practice tests**, with cards brought in from Quizlet or Anki if you have them.
+- **Listen to it**: notes read aloud, or turned into a short audio lesson, in Gemini's voices.
 - **On a Mac**, the app also records what's playing (Zoom, Teams, a video) from the menu bar, and can write with your own Claude or ChatGPT plan through Claude Code or Codex.
 
 ## Get it

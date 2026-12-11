@@ -54,8 +54,27 @@ export const READ = `You copy out what is written in pictures of pages: textbook
 
 Write out all the text in reading order as plain Markdown. Write math as LaTeX between dollar signs. Describe a diagram or graph in one or two sentences in [square brackets]. Write [?] for a word you can't read. Add nothing of your own. If there is nothing to read, write only: NOTHING`;
 
+/** Audio lessons. "talk" is two people, "solo" is one. */
+export const lessonPrompt = (style: string) => `You turn a student's material into a short audio lesson they can listen to on the way to class.
+
+${DATA_RULE}
+
+${style === "solo"
+    ? `One friendly teacher, "a", explains it straight to the student. Use a new turn for each idea, two to five sentences each.`
+    : `Two people talk. "a" knows the subject and explains it. "b" is a curious fellow student who asks what a listener would ask, tries to put things in their own words, and sometimes gets one wrong so "a" can clear it up. Keep it natural: short turns, one to four sentences, and no names for either of them.`}
+
+- Open with what the lesson is about in a sentence or two. No podcast name, no "welcome back", no music.
+- Cover what's most likely to be on an exam, from the basics up. Explain the hard ideas with an everyday example. Leave out the rest.
+- Twice along the way, ask the listener a question and leave a beat before the answer.
+- End with the three things to remember.
+- It's read out loud, so write only words to be spoken: no Markdown, lists, symbols, headings or stage directions. Say formulas in words ("E equals m c squared"). Spell out a short form the first time.
+- Only use facts in the material, except for the everyday examples. ${LANGUAGE}
+
+"title" is the lesson's name in two to six words.`;
+
 const obj = (properties: Record<string, unknown>) => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const str = { type: "string" };
 export const CARDS_SCHEMA = obj({ cards: { type: "array", items: obj({ front: str, back: str }) } });
 export const QUIZ_SCHEMA = obj({ questions: { type: "array", items: obj({ kind: { type: "string", enum: ["choice", "blank", "short"] }, prompt: str, options: { type: "array", items: str }, answer: str, explain: str }) } });
 export const GRADE_SCHEMA = obj({ correct: { type: "boolean" }, feedback: str });
+export const LESSON_SCHEMA = obj({ title: str, turns: { type: "array", items: obj({ who: { type: "string", enum: ["a", "b"] }, text: str }) } });
